@@ -1,5 +1,8 @@
-# Copia este archivo como local.properties y ajusta la IP de tu PC.
-# En Windows: copy local.properties.example local.properties
+# Copia este archivo como local.properties.
+# Modo autónomo en el teléfono (sin PC, pegando tu API key de Google AI Studio en la app):
 LOCAL_MODE=true
-BACKEND_URL=http://192.168.0.35:3000/
+BACKEND_URL=
+
+# Opcional: para usar el servidor Node en tu PC o Render en lugar de claves en el móvil:
+# BACKEND_URL=http://192.168.0.35:3000/
 # APP_TOKEN=

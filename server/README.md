@@ -96,5 +96,5 @@ Para evitarlo, crea un monitor gratuito en [cron-job.org](https://cron-job.org) 
 
 ## Endpoints
 
-- `GET /health`: estado y modelos configurados.
-- `POST /v1/advice`: cuerpo `{"provider":"gemini|openai","reasoning":"low|medium|high","image":"<base64 jpeg>"}`. Devuelve `{"move":"Juega: ... → ..."}`.
+- `GET /health`: estado, modelos, modalidades y estilos GTO configurados.
+- `POST /v1/advice`: cuerpo `{"provider":"gemini|openai","reasoning":"low|medium|high","gameFormat":"auto|cash_6max|cash_fr|mtt_cev|mtt_icm|mtt_pko","playStyle":"gto|exploit","image":"<base64 jpeg>"}`. Devuelve `{"move":"...","format":"...","cards":"...","spot":"...","gtoMode":"...","reason":"...","metrics":{...}}`.

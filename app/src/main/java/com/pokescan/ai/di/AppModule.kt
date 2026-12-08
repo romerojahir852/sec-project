@@ -20,10 +20,10 @@ object AppModule {
 
     @Provides @Singleton
     fun network() = OkHttpClient.Builder()
-        .callTimeout(4, SECONDS)
-        .connectTimeout(4, SECONDS)
-        .readTimeout(4, SECONDS)
-        .writeTimeout(4, SECONDS)
+        .callTimeout(28, SECONDS)
+        .connectTimeout(5, SECONDS)
+        .readTimeout(25, SECONDS)
+        .writeTimeout(15, SECONDS)
         .retryOnConnectionFailure(false)
         .followRedirects(false)
         .build()
@@ -44,9 +44,9 @@ object AppModule {
     fun backend(http: OkHttpClient, gson: Gson): BackendClient {
         val client = http.newBuilder()
             .callTimeout(30, SECONDS)
-            .connectTimeout(10, SECONDS)
+            .connectTimeout(8, SECONDS)
             .readTimeout(30, SECONDS)
-            .writeTimeout(30, SECONDS)
+            .writeTimeout(20, SECONDS)
             .build()
         val base = BuildConfig.BACKEND_URL.ifBlank { "http://127.0.0.1/" }
         return retrofit(base, client, gson).create(BackendClient::class.java)

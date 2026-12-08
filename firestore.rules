@@ -5,10 +5,13 @@ service cloud.firestore {
       function owner() { return request.auth != null && request.auth.uid == uid; }
       allow get: if owner();
       allow create, update: if owner()
-        && request.resource.data.keys().hasOnly(['model', 'reasoning', 'autoSend'])
+        && request.resource.data.keys().hasOnly(['model', 'reasoning', 'autoSend', 'gameFormat', 'playStyle', 'customModelId'])
         && request.resource.data.model in ['gemini-4-hydrogen', 'gpt-6-luna']
         && request.resource.data.reasoning in ['low', 'medium', 'high']
-        && request.resource.data.autoSend is bool;
+        && request.resource.data.autoSend is bool
+        && (!('gameFormat' in request.resource.data) || request.resource.data.gameFormat in ['auto', 'cash_6max', 'cash_fr', 'mtt_cev', 'mtt_icm', 'mtt_pko'])
+        && (!('playStyle' in request.resource.data) || request.resource.data.playStyle in ['gto', 'exploit'])
+        && (!('customModelId' in request.resource.data) || (request.resource.data.customModelId is string && request.resource.data.customModelId.size() <= 64));
     }
   }
 }

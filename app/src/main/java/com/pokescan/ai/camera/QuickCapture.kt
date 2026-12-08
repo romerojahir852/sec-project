@@ -10,9 +10,7 @@ import android.os.*
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import kotlinx.coroutines.*
-import java.io.ByteArrayOutputStream
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 class QuickCapture(
     context: Context,
@@ -23,7 +21,7 @@ class QuickCapture(
     private val callback = object : MediaProjection.Callback() {
         override fun onStop() = stopped()
         override fun onCapturedContentResize(width: Int, height: Int) {
-            if (width > 0 && height > 0) dimensions = size(width, height)
+            if (width > 0 && height > 0) dimensions = scaledDimensions(width, height)
         }
     }
     private val wm = context.getSystemService(WindowManager::class.java)!!
@@ -32,24 +30,21 @@ class QuickCapture(
     private var closed = false
     private val display = projection.run {
         registerCallback(callback, handler)
-        createVirtualDisplay("PokéScan", dimensions.x, dimensions.y, dpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler)
+        createVirtualDisplay(
+            "PokéScan", dimensions.x, dimensions.y, dpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler
+        )
     }
 
     @Suppress("DEPRECATION")
     private fun screen(): Point {
         if (Build.VERSION.SDK_INT >= 30) {
             val bounds = wm.maximumWindowMetrics.bounds
-            return size(bounds.width(), bounds.height())
+            return scaledDimensions(bounds.width(), bounds.height())
         }
         val m = DisplayMetrics()
         wm.defaultDisplay.getRealMetrics(m)
-        return size(m.widthPixels, m.heightPixels)
-    }
-
-    private fun size(w: Int, h: Int): Point {
-        val scale = minOf(1.0, 1536.0 / max(w, h))
-        return Point((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
+        return scaledDimensions(m.widthPixels, m.heightPixels)
     }
 
     // Una sesión y un solo VirtualDisplay. Solo se conecta una superficie al pulsar.
@@ -85,7 +80,7 @@ class QuickCapture(
         val plane = image.planes.first()
         val w = image.width
         val h = image.height
-        val stride = plane.rowStride / plane.pixelStride
+        val stride = max(w, plane.rowStride / plane.pixelStride)
         val padded = Bitmap.createBitmap(stride, h, Bitmap.Config.ARGB_8888)
         val bytes = plane.buffer
         if (bytes.remaining() >= padded.byteCount) padded.copyPixelsFromBuffer(bytes)
@@ -95,19 +90,9 @@ class QuickCapture(
             copy.rewind()
             padded.copyPixelsFromBuffer(copy)
         }
-        var bitmap = Bitmap.createBitmap(padded, 0, 0, w, h)
+        val bitmap = Bitmap.createBitmap(padded, 0, 0, w, h)
         if (bitmap !== padded) padded.recycle()
-        try {
-            val out = ByteArrayOutputStream()
-            while (true) {
-                out.reset()
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 60, out))
-                if (out.size() < 400000) return out.toByteArray()
-                val old = bitmap
-                bitmap = Bitmap.createScaledBitmap(old, max(1, old.width * 4 / 5), max(1, old.height * 4 / 5), true)
-                old.recycle()
-            }
-        } finally { bitmap.recycle() }
+        return compressBitmapToJpeg(bitmap)
     }
 
     override fun close() {

@@ -13,13 +13,18 @@ interface GeminiClient {
 }
 
 internal fun geminiBody(s: Settings, image: String) = mapOf(
-    "model" to s.model.id,
-    "system_instruction" to PROMPT,
+    "model" to s.effectiveModelId,
+    "system_instruction" to buildPokerPrompt(s),
     "input" to listOf(
-        mapOf("type" to "text", "text" to "Analiza esta captura de una mesa de póker y responde SOLO con la mejor jugada."),
+        mapOf("type" to "text", "text" to "Analiza esta captura de una mesa de póker y responde SOLO con el JSON del esquema indicado."),
         mapOf("type" to "image", "mime_type" to "image/jpeg", "data" to image)
     ),
     "generation_config" to mapOf("thinking_level" to s.reason.code),
+    "response_format" to mapOf(
+        "type" to "text",
+        "mime_type" to "application/json",
+        "schema" to MOVE_SCHEMA
+    ),
     "stream" to true,
     "store" to false
 )

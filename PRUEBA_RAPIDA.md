@@ -1,92 +1,46 @@
-# Prueba rápida (sin Firebase y sin Render)
+# Guía rápida — Modo autónomo en el móvil (sin PC)
 
-La app está compilada en **modo local**: entra directo, sin login, y usa el backend de tu PC.
-Solo necesitas el teléfono y el PC en la misma Wi-Fi.
-
-## 1. Pega tus claves
-
-Doble clic en `ABRIR_CLAVES.bat` (o abre `server\.env`) y rellena:
-
-```env
-GEMINI_API_KEY=tu_clave_de_Gemini
-OPENAI_API_KEY=tu_clave_de_OpenAI
-```
-
-Guarda y cierra el Bloc de notas. No hace falta tocar nada más.
-
-## 2. Arranca el backend
-
-Doble clic en `INICIAR_BACKEND.bat`. Deja la ventana abierta.
-
-Comprueba en el navegador del PC:
-
-```
-http://192.168.0.35:3000/health
-```
-
-Debe devolver `"gemini":true` o `"openai":true` según la clave que hayas puesto.
-Si Windows pregunta por el firewall, pulsa **Permitir** en redes privadas.
-
-## 3. Instala la app
-
-El APK listo está en:
-
-```
-apk\PokeScanAI-debug.apk
-```
-
-Pásalo al teléfono (cable, WhatsApp a ti mismo, Google Drive...) e instálalo.
-Android pedirá permitir instalar apps de origen desconocido: acéptalo.
-
-También puedes instalarlo por USB con el teléfono conectado y depuración activada:
-
-```powershell
-cd C:\Users\HP\Downloads\PokeScan_AI_Project\PokeScanAI
-$env:JAVA_HOME="C:\Users\HP\.jdks\jbr-21.0.11"
-$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
-.\gradlew.bat :app:installDebug
-```
-
-## 4. Prueba
-
-1. Abre **PokéScan AI**. Entra directo, sin cuenta.
-2. Pulsa **Configuración**: elige Gemini u OpenAI, razonamiento y guarda.
-3. Pulsa **Activar burbuja flotante**.
-4. Concede **Mostrar sobre otras apps** y el permiso de captura.
-5. Abre tu mesa de póker y toca la burbuja flotante.
-   La burbuja captura lo que hay en pantalla, así que debe estar abierta la mesa.
-   El botón **Test Captura** captura la pantalla actual: si lo pulsas dentro de la app,
-   la IA verá la app, no la mesa.
-
-## Analizar una captura de la galería (sin burbuja)
-
-1. Toma una captura de la mesa de póker (Power + Volumen abajo).
-2. Abre **PokéScan AI**.
-3. Pulsa **Analizar captura** y elige la captura.
-4. Aparece la jugada recomendada: Fold, Check, Call, Apuesta o Subir.
-
-Este modo no activa la transmisión de pantalla ni pide el permiso de captura.
-La app no graba vídeo: solo envía esa imagen al servidor.
-Funciona con cualquier mesa de póker (Texas Hold'em y variantes).
-
-## Si no funciona
-
-- Abre `http://192.168.0.35:3000/health` desde el navegador del teléfono.
-  Si no carga, el teléfono no está en la misma Wi-Fi o el firewall bloquea Node.
-- Si la IP del PC cambió, ejecuta `ipconfig`, mira la IPv4 de Wi-Fi, actualiza
-  `BACKEND_URL` en `local.properties` y vuelve a compilar.
-- Mira la ventana de `INICIAR_BACKEND.bat`: ahí sale el error real de la API.
-- Si el modelo no existe en tu cuenta, cambia `GEMINI_MODEL` o `OPENAI_MODEL`
-  en `server\.env`, cierra y vuelve a abrir el backend. No hace falta recompilar.
-
-## Volver al modo Firebase + Render
-
-En `local.properties`:
+El proyecto queda configurado en `local.properties` para ejecutarse **100% de forma autónoma en el teléfono**, conectándose directamente a **Google AI Studio** (o OpenAI) sin encender el computador ni usar servidor backend:
 
 ```properties
-LOCAL_MODE=false
-BACKEND_URL=https://tu-servicio.onrender.com/
+LOCAL_MODE=true
+BACKEND_URL=
 ```
 
-Añade `app\google-services.json`, recompila e instala. Instrucciones completas en
-`server\README.md` y en el `README.md` principal.
+## 1. Consigue tu clave en Google AI Studio
+
+1. Entra en [Google AI Studio](https://aistudio.google.com/apikey) desde tu cuenta de Google.
+2. Pulsa **Create API key** y copia la clave (`AIza...`).
+
+## 2. Compila e instala el APK actualizado
+
+> Necesitas abrir la carpeta del proyecto en **Android Studio** (o terminal con JDK 17 y Android SDK Platform 35) para generar el APK con estos cambios:
+
+```powershell
+.\gradlew.bat clean :app:assembleDebug
+```
+
+El nuevo APK quedará en `app\build\outputs\apk\debug\app-debug.apk` (o instálalo directo por USB con `.\gradlew.bat :app:installDebug`).
+
+> Nota: `apk\PokeScanAI-debug.apk` es una compilación previa del repositorio; debes recompilar para llevar los cambios autónomos y de GTO/Cash/Torneo al teléfono.
+
+## 3. Configura la app en tu teléfono (una sola vez)
+
+1. Abre **PokéScan AI** (entra directo en **Modo autónomo**, sin login).
+2. Pulsa **Configuración**:
+   - **Modalidad**: `Auto (Detectar)`, `Cash 6-max`, `Cash 9-max`, `Torneo cEV`, `Torneo ICM` o `Torneo PKO`.
+   - **Tipo de GTO**: `GTO Equilibrado` o `GTO + Explotativo`.
+   - **Modelo**: `Gemini 4 Hydrogen` (o escribe otro ID en **ID de modelo personalizado** si tu cuenta usa otro).
+   - **Razonamiento**: `Bajo` para respuesta más rápida en mesa.
+   - **API Key Gemini (Google AI Studio)**: pega tu clave `AIza...`. Se guarda cifrada con Android Keystore en el dispositivo.
+3. Pulsa **Guardar**.
+4. Pulsa **Activar burbuja flotante** (concede permiso de superposición y captura) o usa **Analizar captura** desde la galería. Ya no necesitas el PC encendido.
+
+---
+
+## Modo alternativo con backend Node en PC (opcional)
+
+Si en algún momento quieres ocultar las claves en el PC o Render:
+1. Rellena `server\.env` (puedes abrirlo con `ABRIR_CLAVES.bat`).
+2. Ejecuta `INICIAR_BACKEND.bat`.
+3. Pon `BACKEND_URL=http://TU_IP:3000/` en `local.properties` y recompila.

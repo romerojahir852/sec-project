@@ -16,10 +16,11 @@ val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+val hasGoogleServices = file("google-services.json").isFile
 val backendUrl = (localProps.getProperty("BACKEND_URL") ?: "").trim()
     .let { if (it.isNotEmpty() && !it.endsWith("/")) "$it/" else it }
 val appToken = (localProps.getProperty("APP_TOKEN") ?: "").trim()
-val localMode = (localProps.getProperty("LOCAL_MODE") ?: "false").trim().toBoolean()
+val localMode = (localProps.getProperty("LOCAL_MODE") ?: (!hasGoogleServices).toString()).trim().toBoolean()
 
 fun String.buildConfigString() = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 

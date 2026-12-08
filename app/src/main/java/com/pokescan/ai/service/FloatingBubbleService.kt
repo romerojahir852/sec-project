@@ -9,7 +9,9 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.pokescan.ai.R
+import com.pokescan.ai.ai.AdviceResult
 import com.pokescan.ai.ai.AiRepository
+import com.pokescan.ai.ai.PokerAdvice
 import com.pokescan.ai.camera.QuickCapture
 import com.pokescan.ai.data.OverlayState
 import dagger.hilt.android.AndroidEntryPoint
@@ -42,6 +44,7 @@ class FloatingBubbleService : Service() {
             capture = QuickCapture(this, projection) { stopSelf() }
             window = BubbleWindow(this, ::scan) { stopSelf() }
             state.active.value = true
+            scope.launch { ai.prewarm() }
             scope.launch {
                 state.test.filter { it }.collect {
                     state.test.value = false
@@ -64,8 +67,10 @@ class FloatingBubbleService : Service() {
             .setContentTitle("PokéScan AI")
             .setContentText("Mantén pulsada la burbuja para cerrar.")
             .setOngoing(true).build()
-        ServiceCompat.startForeground(this, 12, notification,
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+        ServiceCompat.startForeground(
+            this, 12, notification,
+            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+        )
     }
 
     private fun scan() {
@@ -76,18 +81,27 @@ class FloatingBubbleService : Service() {
             try {
                 check(Settings.canDrawOverlays(this@FloatingBubbleService))
                 ui.hide()
-                delay(65)
+                delay(45)
                 val jpeg = checkNotNull(capture).capture()
                 if (!prefs.autoSend) {
                     val confirmation = CompletableDeferred<Unit>()
                     ui.message("Toca para enviar") { confirmation.complete(Unit) }
-                    if (withTimeoutOrNull(15000) { confirmation.await() } == null) return@launch
+                    if (withTimeoutOrNull(15_000) { confirmation.await() } == null) return@launch
                 }
                 ui.loading()
-                val answer = async { ai.ask(jpeg, prefs) }
-                delay(1500)
-                ui.message(answer.await())
-                delay(3800)
+                val result = ai.ask(jpeg, prefs)
+                val dismissed = CompletableDeferred<Unit>()
+                when (result) {
+                    is AdviceResult.Success -> {
+                        val subtitle = formatSubtitle(result.advice)
+                        ui.message(result.advice.move, subtitle) { dismissed.complete(Unit) }
+                        withTimeoutOrNull(4500) { dismissed.await() }
+                    }
+                    is AdviceResult.Error -> {
+                        ui.message(result.shortMessage, result.detailMessage) { dismissed.complete(Unit) }
+                        withTimeoutOrNull(2600) { dismissed.await() }
+                    }
+                }
             } catch (_: Exception) {
                 ensureActive()
                 runCatching { ui.message("No se pudo capturar la pantalla") }
@@ -99,6 +113,14 @@ class FloatingBubbleService : Service() {
                 }
             }
         }
+    }
+
+    private fun formatSubtitle(advice: PokerAdvice): String {
+        val header = listOf(advice.cards, advice.format, advice.gtoMode)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        val parts = listOf(header, advice.reason).filter { it.isNotBlank() }
+        return parts.joinToString(" — ")
     }
 
     override fun onDestroy() {

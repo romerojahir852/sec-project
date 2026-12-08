@@ -31,7 +31,7 @@ firebase login
 firebase deploy --only firestore:rules --project TU_ID_DE_PROYECTO
 ```
 
-La ruta `users/{uid}` guarda únicamente modelo, razonamiento y envío automático.
+La ruta `users/{uid}` guarda modalidad, tipo de GTO, modelo, razonamiento y envío automático.
 Las claves de IA permanecen cifradas con Android Keystore en este dispositivo por usuario.
 Al reinstalar o cambiar de teléfono, introduce las claves de nuevo.
 El proyecto se puede compilar sin el JSON para revisar el acceso. Para autenticarte,
@@ -68,14 +68,15 @@ previa tras guardar lo que necesites. Desinstalar borra las claves locales.
   elige solo la aplicación del juego cuando el sistema lo permita. Deja el juego visible.
 - Toca para capturar, arrastra para mover y mantén pulsado para cerrar. Con envío automático
   desactivado toca la tarjeta para confirmar en 15 segundos. Sin confirmación se descarta la imagen.
+- En Configuración puedes elegir Modalidad (`Auto`, `Cash 6-max`, `Cash 9-max`, `Torneo cEV`,
+  `Torneo ICM`, `Torneo PKO`) y Tipo de GTO (`GTO Equilibrado`, `GTO + Explotativo`).
 - Test Captura inicia una sesión temporal si no hay una activa. Selecciona la pantalla que quieres
   probar. Una pantalla sin partida permite comprobar el flujo, pero la jugada puede carecer de sentido.
 - Solo se conecta la superficie de captura al tocar. La imagen se procesa en memoria y se comparte
   con el proveedor elegido. Evita capturar datos privados o claves. No se guarda en Firestore.
-- El indicador dura al menos 1,5 s mientras avanza la consulta. El objetivo de 3 s depende del
-  dispositivo, la conexión y el modelo. La llamada expira a los 4 s. La caché dura 5 s por configuración.
-- Si la API falla o no respeta el formato, se muestra el texto fijo de `fallback` en
-  `app/src/main/res/values/styles.xml`. Puedes cambiarlo y recompilar. Ese mensaje no analiza la partida.
+- La respuesta se muestra en cuanto responde la IA (sin esperas artificiales). Toca la tarjeta de
+  resultado para cerrarla antes. El modo directo expira a los 28 s y el backend a los 30 s.
+  La caché dura 5 s por configuración e imagen idéntica.
 
 ## 4. Permisos y diagnóstico en Android 13 o superior
 

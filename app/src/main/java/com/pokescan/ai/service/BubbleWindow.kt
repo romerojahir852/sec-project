@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.*
 import android.view.WindowManager.LayoutParams
@@ -18,10 +19,13 @@ class BubbleWindow(private val context: Context, tap: () -> Unit, close: () -> U
     private val metrics get() = context.resources.displayMetrics
     private fun dp(n: Int) = (n * metrics.density).roundToInt()
     private val accent = Color.rgb(99, 245, 208)
+    private val subColor = Color.rgb(206, 219, 238)
     private val root = FrameLayout(context)
-    private val params = LayoutParams(dp(56), dp(56), LayoutParams.TYPE_APPLICATION_OVERLAY,
+    private val params = LayoutParams(
+        dp(56), dp(56), LayoutParams.TYPE_APPLICATION_OVERLAY,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        PixelFormat.TRANSLUCENT
+    ).apply { gravity = Gravity.TOP or Gravity.LEFT }
     private var x = metrics.widthPixels - dp(72)
     private var y = dp(132)
     private val icon = CircleImageView(context).apply {
@@ -34,16 +38,30 @@ class BubbleWindow(private val context: Context, tap: () -> Unit, close: () -> U
         indeterminateTintList = android.content.res.ColorStateList.valueOf(accent)
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
-    private val text = TextView(context).apply {
+    private val titleView = TextView(context).apply {
         gravity = Gravity.CENTER
         setTextColor(accent)
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         setSingleLine(true)
         setHorizontallyScrolling(false)
         maxLines = 1
-        setPadding(dp(8), 0, dp(8), 0)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-        setAutoSizeTextTypeUniformWithConfiguration(6, 22, 1, TypedValue.COMPLEX_UNIT_SP)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setAutoSizeTextTypeUniformWithConfiguration(10, 20, 1, TypedValue.COMPLEX_UNIT_SP)
+    }
+    private val subView = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextColor(subColor)
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        visibility = View.GONE
+    }
+    private val messageBox = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        addView(titleView, LinearLayout.LayoutParams(-1, -2))
+        addView(subView, LinearLayout.LayoutParams(-1, -2))
     }
     private val card = GradientDrawable().apply {
         cornerRadius = dp(20).toFloat()
@@ -58,7 +76,7 @@ class BubbleWindow(private val context: Context, tap: () -> Unit, close: () -> U
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
     init {
-        listOf(icon, spinner, text).forEach { v ->
+        listOf(icon, spinner, messageBox, titleView, subView).forEach { v ->
             v.setOnLongClickListener { close(); true }
         }
         icon.setOnTouchListener { v, event ->
@@ -78,7 +96,7 @@ class BubbleWindow(private val context: Context, tap: () -> Unit, close: () -> U
                         v.cancelLongPress()
                         x = (originX + dx).roundToInt().coerceIn(0, max(0, metrics.widthPixels - dp(56)))
                         y = (originY + dy).roundToInt().coerceIn(0, max(0, metrics.heightPixels - dp(56)))
-                        position(false)
+                        position(wide = false, tall = false)
                     }
                 }
                 MotionEvent.ACTION_UP -> if (dragged) {
@@ -92,30 +110,36 @@ class BubbleWindow(private val context: Context, tap: () -> Unit, close: () -> U
         idle()
     }
 
-    private fun position(wide: Boolean) {
+    private fun position(wide: Boolean, tall: Boolean) {
+        val height = if (tall) dp(78) else dp(56)
         params.width = if (wide) metrics.widthPixels - dp(16) else dp(56)
+        params.height = height
         params.x = if (wide) dp(8) else x
-        params.y = y
+        params.y = y.coerceIn(0, max(0, metrics.heightPixels - height))
         wm.updateViewLayout(root, params)
     }
 
-    private fun show(view: View) {
+    private fun show(view: View, wide: Boolean, tall: Boolean = false) {
         root.removeAllViews()
         root.background = if (view == icon) null else card
-        position(view == text)
+        position(wide, tall)
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         root.visibility = View.VISIBLE
     }
 
-    fun idle() = show(icon)
+    fun idle() = show(icon, wide = false)
     fun hide() { root.visibility = View.INVISIBLE }
-    fun loading() = show(spinner)
-    fun message(value: String, action: (() -> Unit)? = null) {
-        text.text = value
-        text.setOnClickListener { action?.invoke() }
-        text.alpha = 0f
-        show(text)
-        text.animate().alpha(1f).setDuration(160).start()
+    fun loading() = show(spinner, wide = false)
+
+    fun message(title: String, subtitle: String = "", action: (() -> Unit)? = null) {
+        titleView.text = title
+        val hasSub = subtitle.isNotBlank()
+        subView.text = subtitle
+        subView.visibility = if (hasSub) View.VISIBLE else View.GONE
+        messageBox.setOnClickListener { action?.invoke() }
+        messageBox.alpha = 0f
+        show(messageBox, wide = true, tall = hasSub)
+        messageBox.animate().alpha(1f).setDuration(120).start()
     }
 
     fun remove() { wm.removeViewImmediate(root) }

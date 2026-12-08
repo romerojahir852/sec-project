@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
                     if (BuildConfig.LOCAL_MODE) {
                         val id = androidx.compose.runtime.saveable.rememberSaveable { java.util.UUID.randomUUID().toString() }
                         val panel: PanelViewModel = hiltViewModel(key = id)
-                        PanelScreen("modo local", panel) { }
+                        PanelScreen("Modo autónomo", panel, logout = null)
                     } else {
                         val auth: AuthViewModel = hiltViewModel()
                         val session by auth.session.collectAsStateWithLifecycle()
