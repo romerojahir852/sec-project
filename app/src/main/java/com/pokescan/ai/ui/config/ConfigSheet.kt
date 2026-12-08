@@ -29,6 +29,9 @@ fun ConfigSheet(initial: Settings, busy: Boolean, backend: Boolean, close: () ->
         Column(
             Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

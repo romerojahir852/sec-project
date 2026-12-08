@@ -49,6 +49,7 @@ fun PanelScreen(email: String, vm: PanelViewModel, logout: (() -> Unit)? = null)
     Column(
         Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

@@ -62,11 +62,7 @@ class AiRepository @Inject constructor(
                     )
                     response.toAdvice().also { require(validMove(it.move)) }
                 } else {
-                    val response = when (config.model) {
-                        Model.GEMINI -> gemini.generate(config.key, gson.toJsonTree(geminiBody(config, image)).asJsonObject)
-                        Model.OPENAI -> openAi.generate("Bearer ${config.key}", gson.toJsonTree(openAiBody(config, image)).asJsonObject)
-                    }
-                    response.use { readAdvice(it.source()) }
+                    requestDirectWithRetry(config, image)
                 }
                 ensureActive()
                 lastAdvice = advice
@@ -81,6 +77,27 @@ class AiRepository @Inject constructor(
         }
     }
 
+    private suspend fun requestDirectWithRetry(config: Settings, image: String): PokerAdvice {
+        return try {
+            requestDirectOnce(config, image)
+        } catch (e: HttpException) {
+            if (e.code() == 503) {
+                delay(350)
+                requestDirectOnce(config, image)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun requestDirectOnce(config: Settings, image: String): PokerAdvice {
+        val response = when (config.model) {
+            Model.GEMINI -> gemini.generate(config.key, gson.toJsonTree(geminiBody(config, image)).asJsonObject)
+            Model.OPENAI -> openAi.generate("Bearer ${config.key}", gson.toJsonTree(openAiBody(config, image)).asJsonObject)
+        }
+        return response.use { readAdvice(it.source()) }
+    }
+
     private fun extractApiDetail(error: HttpException): String {
         val raw = runCatching { error.response()?.errorBody()?.string() }.getOrNull().orEmpty().trim()
         if (raw.isBlank()) return ""
@@ -91,7 +108,7 @@ class AiRepository @Inject constructor(
                 ?: root.get("error")?.takeIf { it.isJsonPrimitive }?.asString
                 ?: root.get("message")?.takeIf { it.isJsonPrimitive }?.asString
         }.getOrNull()
-        return (parsed ?: raw).replace(Regex("\\s+"), " ").take(120)
+        return (parsed ?: raw).replace(Regex("\\s+"), " ").take(140)
     }
 
     private fun mapError(error: Exception, useBackend: Boolean): AdviceResult.Error = when (error) {
@@ -126,11 +143,24 @@ class AiRepository @Inject constructor(
                 }
                 404 -> AdviceResult.Error(
                     "Modelo no encontrado",
-                    "Ese ID de modelo no está disponible en tu cuenta. Cámbialo en Configuración."
+                    if (detail.isNotBlank()) "Modelo no disponible ($detail). Cámbialo en Configuración."
+                    else "Ese ID de modelo no está disponible en tu cuenta. Cámbialo en Configuración."
                 )
                 422 -> AdviceResult.Error("No es mesa de póker", "La imagen no muestra una mesa de póker en curso.")
-                429 -> AdviceResult.Error("Límite alcanzado", "Demasiadas consultas seguidas o cuota agotada. Espera unos segundos.")
-                503 -> AdviceResult.Error("Falta clave en servidor", "Configura la API key en el archivo .env del servidor.")
+                429 -> AdviceResult.Error(
+                    "Límite alcanzado",
+                    if (detail.isNotBlank()) "Cuota o límite alcanzado: $detail"
+                    else "Demasiadas consultas seguidas o cuota agotada. Espera unos segundos."
+                )
+                503 -> if (useBackend) {
+                    AdviceResult.Error("Falta clave en servidor", "Configura la API key en el archivo .env del servidor.")
+                } else {
+                    AdviceResult.Error(
+                        "Servicio saturado (503)",
+                        if (detail.isNotBlank()) "La API de IA está saturada temporalmente: $detail"
+                        else "Google AI Studio u OpenAI no está disponible temporalmente (503). Reintenta en unos segundos."
+                    )
+                }
                 504 -> AdviceResult.Error("Tiempo agotado", "El proveedor de IA tardó demasiado en responder.")
                 else -> AdviceResult.Error(
                     if (useBackend) "Error servidor (${error.code()})" else "Error API (${error.code()})",
