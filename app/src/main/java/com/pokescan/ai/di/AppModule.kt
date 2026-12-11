@@ -43,9 +43,9 @@ object AppModule {
     @Provides @Singleton
     fun backend(http: OkHttpClient, gson: Gson): BackendClient {
         val client = http.newBuilder()
-            .callTimeout(30, SECONDS)
-            .connectTimeout(8, SECONDS)
-            .readTimeout(30, SECONDS)
+            .callTimeout(60, SECONDS)
+            .connectTimeout(15, SECONDS)
+            .readTimeout(55, SECONDS)
             .writeTimeout(20, SECONDS)
             .build()
         val base = BuildConfig.BACKEND_URL.ifBlank { "http://127.0.0.1/" }

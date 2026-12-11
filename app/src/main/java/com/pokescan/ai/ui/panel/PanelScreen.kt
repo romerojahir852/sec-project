@@ -74,7 +74,7 @@ fun PanelScreen(email: String, vm: PanelViewModel, logout: (() -> Unit)? = null)
         Text("PokéScan AI", style = MaterialTheme.typography.headlineLarge)
 
         config?.let { s ->
-            val conn = if (BuildConfig.BACKEND_URL.isBlank()) "Directo en móvil" else "Servidor"
+            val conn = if (BuildConfig.BACKEND_URL.isBlank()) "Directo en móvil" else "Servidor nube"
             Text(
                 "${s.gameFormat.title} · ${s.playStyle.title} · ${s.effectiveModelId} (${s.reason.title}) · $conn",
                 style = MaterialTheme.typography.bodySmall,

@@ -86,7 +86,7 @@ fun ConfigSheet(initial: Settings, busy: Boolean, backend: Boolean, close: () ->
 
             if (backend) {
                 Text(
-                    "Las claves de IA se configuran en el servidor (.env).",
+                    "Conectado a tu servidor en la nube. Las claves se gestionan allí.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

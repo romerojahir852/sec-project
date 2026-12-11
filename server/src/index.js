@@ -19,7 +19,9 @@ export function createApp(overrides = {}) {
     geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
     openaiApiKey: (process.env.OPENAI_API_KEY || '').trim(),
     geminiModel: (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim(),
+    geminiFallbackModel: (process.env.GEMINI_FALLBACK_MODEL || 'gemini-4-neon').trim(),
     openaiModel: (process.env.OPENAI_MODEL || 'gpt-6-luna').trim(),
+    autoFallback: process.env.AUTO_FALLBACK !== 'false',
     timeoutMs: Number(process.env.TIMEOUT_MS || 25000),
     customPrompt: (process.env.PROMPT || '').trim(),
     saveLastCapture: process.env.SAVE_LAST_CAPTURE === 'true',
@@ -66,9 +68,10 @@ export function createApp(overrides = {}) {
     return false;
   }
 
-  function httpError(status, message) {
+  function httpError(status, message, upstreamStatus = null) {
     const error = new Error(message);
     error.status = status;
+    error.upstreamStatus = upstreamStatus;
     return error;
   }
 
@@ -78,7 +81,7 @@ export function createApp(overrides = {}) {
     try {
       return await run(controller.signal);
     } catch (error) {
-      if (error.name === 'AbortError') throw httpError(504, 'provider_timeout');
+      if (error.name === 'AbortError') throw httpError(504, 'provider_timeout', 504);
       throw error;
     } finally {
       clearTimeout(timer);
@@ -132,7 +135,7 @@ export function createApp(overrides = {}) {
           || type === 'response.failed'
           || type === 'response.incomplete'
         ) {
-          throw httpError(502, `stream_${type}`);
+          throw httpError(502, `stream_${type}`, 502);
         }
 
         if (text.length > 1400) throw httpError(502, 'output_too_long');
@@ -147,16 +150,17 @@ export function createApp(overrides = {}) {
       const response = await config.fetchImpl(url, { ...options, signal });
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw httpError(502, `provider_${response.status}: ${detail.slice(0, 300)}`);
+        const mappedStatus = response.status === 503 ? 503 : response.status === 429 ? 429 : 502;
+        throw httpError(mappedStatus, `provider_${response.status}: ${detail.slice(0, 300)}`, response.status);
       }
       return readStream(response);
     });
   }
 
-  async function askGemini(image, reasoning, prompt) {
+  async function askGemini(image, reasoning, prompt, model = config.geminiModel) {
     if (!config.geminiApiKey) throw httpError(503, 'gemini_not_configured');
     const body = {
-      model: config.geminiModel,
+      model,
       system_instruction: prompt,
       input: [
         {
@@ -189,10 +193,10 @@ export function createApp(overrides = {}) {
     );
   }
 
-  async function askOpenAi(image, reasoning, prompt) {
+  async function askOpenAi(image, reasoning, prompt, model = config.openaiModel) {
     if (!config.openaiApiKey) throw httpError(503, 'openai_not_configured');
     const body = {
-      model: config.openaiModel,
+      model,
       instructions: prompt,
       input: [{
         role: 'user',
@@ -230,6 +234,60 @@ export function createApp(overrides = {}) {
     });
   }
 
+  function buildAttempts(provider) {
+    const attempts = [];
+    const addGemini = () => {
+      if (!config.geminiApiKey) return;
+      attempts.push({ provider: 'gemini', model: config.geminiModel });
+      if (config.autoFallback && config.geminiFallbackModel && config.geminiFallbackModel !== config.geminiModel) {
+        attempts.push({ provider: 'gemini', model: config.geminiFallbackModel });
+      }
+    };
+    const addOpenAi = () => {
+      if (!config.openaiApiKey) return;
+      attempts.push({ provider: 'openai', model: config.openaiModel });
+    };
+
+    if (provider === 'gemini') {
+      if (!config.geminiApiKey) throw httpError(503, 'gemini_not_configured');
+      addGemini();
+      if (config.autoFallback) addOpenAi();
+    } else {
+      if (!config.openaiApiKey) throw httpError(503, 'openai_not_configured');
+      addOpenAi();
+      if (config.autoFallback) addGemini();
+    }
+    return attempts;
+  }
+
+  function shouldRetryNext(error) {
+    if (error.status === 504) return true;
+    if (error.upstreamStatus === null || error.upstreamStatus === undefined) return false;
+    return [429, 500, 502, 503, 504].includes(error.upstreamStatus);
+  }
+
+  async function askWithFallback(provider, image, reasoning, prompt) {
+    const attempts = buildAttempts(provider);
+    let lastError = null;
+
+    for (let i = 0; i < attempts.length; i += 1) {
+      const target = attempts[i];
+      try {
+        const raw = target.provider === 'gemini'
+          ? await askGemini(image, reasoning, prompt, target.model)
+          : await askOpenAi(image, reasoning, prompt, target.model);
+        return { raw, usedProvider: target.provider, usedModel: target.model };
+      } catch (error) {
+        lastError = error;
+        const hasNext = i < attempts.length - 1;
+        if (!hasNext || !shouldRetryNext(error)) throw error;
+        const next = attempts[i + 1];
+        console.warn(`[fallback] ${target.provider}/${target.model} (${error.message}) -> ${next.provider}/${next.model}`);
+      }
+    }
+    throw lastError || httpError(502, 'provider_error');
+  }
+
   app.get('/', (req, res) => {
     res.json({ ok: true, service: 'pokescan-ai-server' });
   });
@@ -240,7 +298,9 @@ export function createApp(overrides = {}) {
       gemini: Boolean(config.geminiApiKey),
       openai: Boolean(config.openaiApiKey),
       geminiModel: config.geminiModel,
+      geminiFallbackModel: config.geminiFallbackModel,
       openaiModel: config.openaiModel,
+      autoFallback: config.autoFallback,
       formats: GAME_FORMATS,
       styles: PLAY_STYLES,
     });
@@ -285,19 +345,17 @@ export function createApp(overrides = {}) {
 
     const started = Date.now();
     try {
-      const raw = provider === 'gemini'
-        ? await askGemini(image, reasoning, prompt)
-        : await askOpenAi(image, reasoning, prompt);
+      const { raw, usedProvider, usedModel } = await askWithFallback(provider, image, reasoning, prompt);
       const parsed = parseAdvice(raw);
       if (!parsed) {
-        console.error(`[invalid_output] ${provider}: ${raw.slice(0, 300)}`);
+        console.error(`[invalid_output] ${usedProvider}/${usedModel}: ${raw.slice(0, 300)}`);
         return res.status(502).json({ error: 'invalid_output' });
       }
       if (parsed.notTable) {
-        console.error(`[not_a_table] ${provider}`);
+        console.error(`[not_a_table] ${usedProvider}/${usedModel}`);
         return res.status(422).json({ error: 'not_a_table' });
       }
-      console.log(`[ok] ${provider} ${Date.now() - started}ms [${parsed.format || gameFormat || 'auto'}] ${parsed.move}`);
+      console.log(`[ok] ${usedProvider}/${usedModel} ${Date.now() - started}ms [${parsed.format || gameFormat || 'auto'}] ${parsed.move}`);
       return res.json(parsed);
     } catch (error) {
       const status = error.status || 502;

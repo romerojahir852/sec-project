@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: pokescan-ai-server
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: APP_TOKEN
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-4-neon
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
+      - key: AUTO_FALLBACK
+        value: "true"

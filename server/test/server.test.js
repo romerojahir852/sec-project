@@ -36,7 +36,7 @@ async function withServer(overrides, run) {
   }
 }
 
-test('GET /health reporta estado, modelos, formatos y estilos GTO', async () => {
+test('GET /health reporta estado, modelos, respaldo automático, formatos y estilos GTO', async () => {
   await withServer({}, async (baseUrl) => {
     const res = await fetch(`${baseUrl}/health`);
     assert.equal(res.status, 200);
@@ -44,6 +44,8 @@ test('GET /health reporta estado, modelos, formatos y estilos GTO', async () => 
     assert.equal(body.ok, true);
     assert.equal(body.gemini, true);
     assert.equal(body.openai, true);
+    assert.equal(body.geminiFallbackModel, 'gemini-4-neon');
+    assert.equal(body.autoFallback, true);
     assert.ok(body.formats.includes('cash_6max'));
     assert.ok(body.formats.includes('mtt_icm'));
     assert.ok(body.styles.includes('exploit'));
@@ -129,6 +131,100 @@ test('POST /v1/advice procesa Torneo ICM vía Gemini SSE con métricas calculada
   });
 });
 
+test('POST /v1/advice hace failover automático de gemini-4-hydrogen (503) a gemini-4-neon', async () => {
+  const triedModels = [];
+  const okJson = JSON.stringify({
+    isPoker: true,
+    isHeroTurn: true,
+    format: 'Cash 6-max',
+    cards: 'AsKd | Preflop',
+    spot: 'BTN 100bb vs CO Open',
+    gtoMode: 'GTO 3-Bet IP',
+    potBB: 3.5,
+    toCallBB: 2.5,
+    stackBB: 100,
+    action: 'Subir a 7.5bb',
+    reason: '3-bet por valor y blockers en posición.',
+  });
+
+  await withServer({
+    fetchImpl: async (_url, options) => {
+      const parsed = JSON.parse(options.body);
+      triedModels.push(parsed.model);
+      if (parsed.model === 'gemini-4-hydrogen') {
+        return new Response('high demand', { status: 503 });
+      }
+      return new Response(sseStream([
+        { event_type: 'content.delta', delta: { type: 'text', text: okJson } },
+        { event_type: 'interaction.completed' },
+      ]), { status: 200 });
+    },
+  }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/v1/advice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-token': 'secret-token' },
+      body: JSON.stringify({
+        provider: 'gemini',
+        reasoning: 'low',
+        gameFormat: 'cash_6max',
+        playStyle: 'gto',
+        image: SAMPLE_IMAGE,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.move, 'Subir a 7.5bb');
+    assert.deepEqual(triedModels, ['gemini-4-hydrogen', 'gemini-4-neon']);
+  });
+});
+
+test('POST /v1/advice hace failover automático a OpenAI si todos los Gemini devuelven 503', async () => {
+  const triedModels = [];
+  const okJson = JSON.stringify({
+    isPoker: true,
+    isHeroTurn: true,
+    format: 'Torneo cEV',
+    cards: 'JhJs | 9s4d2c',
+    spot: 'MP 30bb HU Flop',
+    gtoMode: 'GTO Postflop IP',
+    potBB: 5.5,
+    toCallBB: 0,
+    stackBB: 30,
+    action: 'Apostar 50% (2.8bb)',
+    reason: 'Overpair fuerte por valor y protección.',
+  });
+
+  await withServer({
+    fetchImpl: async (url, options) => {
+      const parsed = JSON.parse(options.body);
+      triedModels.push(parsed.model);
+      if (url.includes('generativelanguage')) {
+        return new Response('overloaded', { status: 503 });
+      }
+      return new Response(sseStream([
+        { type: 'response.output_text.delta', delta: okJson },
+        { type: 'response.completed' },
+      ]), { status: 200 });
+    },
+  }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/v1/advice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-token': 'secret-token' },
+      body: JSON.stringify({
+        provider: 'gemini',
+        reasoning: 'low',
+        gameFormat: 'mtt_cev',
+        playStyle: 'gto',
+        image: SAMPLE_IMAGE,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.move, 'Apostar 50% (2.8bb)');
+    assert.deepEqual(triedModels, ['gemini-4-hydrogen', 'gemini-4-neon', 'gpt-6-luna']);
+  });
+});
+
 test('POST /v1/advice procesa Cash 6-max Explotativo vía OpenAI SSE', async () => {
   let capturedBody = null;
   const mockJson = JSON.stringify({
@@ -210,6 +306,7 @@ test('POST /v1/advice devuelve 422 not_a_table cuando isPoker es false y 504 en 
   });
 
   await withServer({
+    autoFallback: false,
     timeoutMs: 30,
     fetchImpl: async (_url, options) => new Promise((_, reject) => {
       options.signal.addEventListener('abort', () => {

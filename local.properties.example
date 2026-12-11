@@ -1,8 +1,9 @@
 # Copia este archivo como local.properties.
-# Modo autónomo en el teléfono (sin PC, pegando tu API key de Google AI Studio en la app):
+# Modo autónomo en el teléfono (sin servidor):
 LOCAL_MODE=true
 BACKEND_URL=
 
-# Opcional: para usar el servidor Node en tu PC o Render en lugar de claves en el móvil:
-# BACKEND_URL=http://192.168.0.35:3000/
+# Para conectar con tu servidor en Render (sin pedir claves en el teléfono):
+# LOCAL_MODE=true
+# BACKEND_URL=https://tu-servicio.onrender.com/
 # APP_TOKEN=
